@@ -1,0 +1,59 @@
+APPLICATIONS CLOSED — PATCH INSTRUCTIONS
+
+1) app/page.tsx
+- Hero CTA: 立即申請 ↗ / Apply now ↗ → 申請已截止 / Applications closed
+- Bottom eyebrow: COHORT 02 / APPLICATIONS OPEN → COHORT 02 / APPLICATIONS CLOSED
+- Bottom heading → 今屆申請 / 現已結束。
+- Bottom paragraph → 多謝每一位提交申請嘅朋友。團隊現正陸續進行審閱及甄選，成功入圍下一階段或不獲取錄的申請者，均會陸續收到通知。請留意你於申請時提供嘅電話、WhatsApp 及電郵。
+- Bottom button: 立即申請 / Apply now → 查看申請狀態 / Application status
+- Current stage: Cohort 02 現正接受申請 → 申請審閱及甄選中 / Applications under review
+
+2) components/header.tsx
+- Desktop Apply Now → 申請已截止 / Applications Closed
+- Mobile Apply now → 申請狀態 / Application status
+Keep href=/apply.
+
+3) components/footer.tsx
+- 立即申請 / Apply → 申請狀態 / Application Status
+
+4) components/mobile-dock.tsx
+- { href: "/apply", zh: "申請", en: "Apply", icon: "+" }
+  → { href: "/apply", zh: "狀態", en: "Status", icon: "✓" }
+
+5) app/h-infinity/page.tsx
+Replace both Apply CTA labels with 申請已截止 / Applications closed. Keep href=/apply.
+
+6) components/programme-snapshot.tsx
+立即申請 ↗ / Apply now ↗ → 申請已截止 / Applications closed. Keep href=/apply.
+
+7) app/api/application/submit/route.ts
+Add import:
+import { applicationConfig } from "@/lib/application-form-config";
+
+Then, immediately inside export async function POST(request: Request) { add:
+
+  if (
+    applicationConfig.applicationsClosed &&
+    process.env.APPLICATION_TEST_MODE !== "true"
+  ) {
+    return NextResponse.json(
+      { error: "H Infinity Cohort 02 今屆申請已於 14 Nov 2026 截止。" },
+      { status: 410 }
+    );
+  }
+
+8) app/api/application/upload-cv/route.ts
+Add the same gate before processing the uploaded file.
+
+9) app/apply/[token]/page.tsx
+Import:
+import { ApplicationClosedNotice } from "@/components/application-closed-notice";
+import { applicationConfig } from "@/lib/application-form-config";
+
+After the existing if (submitted) { ... } block, before ApplicationWizardV2, add:
+
+  if (applicationConfig.applicationsClosed) {
+    return <ApplicationClosedNotice />;
+  }
+
+This keeps submitted confirmation URLs working while closing old drafts.
