@@ -46,7 +46,7 @@ For teams, issue a separate link per person; keep team Application page ID the s
 5. Confirm Notion workspace access permissions cover emergency contacts / food allergies, as user instructed these fields be stored in Notion.
 6. Have human review consent wording, under-18 process, retention rules, withdrawal/update handling before actual participant onboarding.
 7. Consider adding server rate-limiting and transactional lock if simultaneous submissions under same member link are expected; Notion block append is not transactional.
-8. Consent status currently recorded in page blocks, not a separate table property. Individual member records are append-only; no automatic update to team-level Application Status, selection or Deposit fields.
+8. Every successful submission recalculates the team-level `Onboarding Progress` property on the existing Applications record using the count of unique submitted member blocks versus `Team Size` (e.g. `3/4 · In progress`). No automatic change to admissions, selection or Deposit fields. If concurrent submissions cause a stale derived count, reconcile by recounting the authoritative member blocks.
 9. Confirmation email and invitation email sending are not part of this PR. Successful submission has on-site confirmation. Do not claim emails sent automatically.
 10. Website's general privacy page describes the old application flow: revise public notice before launch to include this onboarding data and vendor transfer.
 
