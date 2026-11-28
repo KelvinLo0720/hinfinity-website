@@ -7,14 +7,14 @@ type Values = {
  chineseName:string; englishName:string; email:string; phone:string;
  teamName:string; biography:string; dietary:string[]; allergies:string;
  emergencyName:string; emergencyRelationship:string; emergencyPhone:string;
- mediaConsent:boolean|null; profileConsent:boolean|null;
+ mediaConsent:boolean; profileConsent:boolean;
  privacyAcknowledged:boolean; accurateInfoDeclared:boolean;
  signatureName:string;
 };
 const empty:Values={
  chineseName:"",englishName:"",email:"",phone:"",teamName:"",biography:"",
  dietary:["none"],allergies:"",emergencyName:"",emergencyRelationship:"",
- emergencyPhone:"",mediaConsent:null,profileConsent:null,
+ emergencyPhone:"",mediaConsent:false,profileConsent:false,
  privacyAcknowledged:false,accurateInfoDeclared:false,signatureName:""
 };
 const dietOptions=[
@@ -72,7 +72,7 @@ export function ParticipantOnboardingForm(){
  }
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setError("");
-  if(data.mediaConsent===null||data.profileConsent===null){setError("請分別選擇兩項公開授權意願。");return;}
+  if(!data.mediaConsent||!data.profileConsent){setError("請先閱讀並勾選兩項攝錄及公開使用授權。");return;}
   if(data.signatureName.trim()!==data.chineseName.trim()&&data.signatureName.trim()!==data.englishName.trim()){
    setError("請輸入同個人資料一致嘅中文或英文姓名作電子簽署。");return;
   }
@@ -110,9 +110,9 @@ export function ParticipantOnboardingForm(){
       <label className={styles.field}>聯絡電話 <b>*</b><input required type="tel" minLength={8} maxLength={30} value={data.phone} onChange={e=>change("phone",e.target.value)}/></label>
       <label className={styles.field+" "+styles.full}>所屬團隊／項目名稱（如適用）<input maxLength={150} value={data.teamName} onChange={e=>change("teamName",e.target.value)}/></label>
     </div>
-    <label className={styles.field}>Biography｜個人簡介（約 150 字／words）
-      <textarea required minLength={20} maxLength={1500} rows={5} value={data.biography} onChange={e=>change("biography",e.target.value)} placeholder="你嘅興趣、生活背景，或者最近有啲咩香港文化同社區議題令你好奇？"/>
-      <small>{data.biography.length} / 1500 characters（建議約 150 字）</small>
+    <label className={styles.field}>Biography｜個人簡介（最多 150 字）
+      <textarea required minLength={1} maxLength={150} rows={5} value={data.biography} onChange={e=>change("biography",e.target.value)} placeholder="簡單介紹你自己、興趣或關心嘅文化議題，讓 Mentor / Advisor 事前認識你。"/>
+      <small>{data.biography.length} / 150 字（上限 150 字，無最低字數要求）。此簡介主要供 Mentor／Advisor 於活動開始前認識你、了解你嘅興趣及背景。</small>
     </label>
     <label className={styles.field}>Profile Photo｜個人照片 <b>*</b><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]||null)}/><small>清晰正面或半身照，JPG／PNG／WEBP，最多 5MB。是否用於公開宣傳由你下一頁決定。</small></label>
     <div className={styles.heading}><span>02 / FOOD & EMERGENCY</span><h2>照顧好大家。</h2><p>以下資料會記錄到 H Infinity 嘅內部 Notion，供活動安排及緊急聯絡使用。</p></div>
@@ -127,11 +127,11 @@ export function ParticipantOnboardingForm(){
     {error&&<p className={styles.error} role="alert">{error}</p>}
     <button type="submit" className={styles.primary}>下一步：同意事項及簽署 →</button>
    </form>:<form onSubmit={submit}>
-    <div className={styles.heading}><span>03 / CONSENT & SIGNATURE</span><h2>你嘅影像，你自己決定。</h2><p>公開授權有兩項獨立選擇。選擇「不同意」唔會令你失去參加資格。</p></div>
-    <div className={styles.privacy}><h3>活動紀錄及內部使用</h3><p>計劃期間可能進行攝影、錄影、錄音，作項目紀錄、活動行政、內部檢討及必要嘅資助報告。可識別身份嘅影像、聲音或個人簡介如要對外宣傳，會按你以下同意選項處理。</p></div>
-    <fieldset className={styles.fieldset}><legend>公開宣傳及成果展示 Media Consent <b>*</b></legend><p>是否同意香港籽鷂文化喺官方網站、社交媒體、計劃回顧、海報、招募宣傳、報告及媒體介紹中，使用你可識別嘅肖像、聲音、姓名或訪問內容？</p><div className={styles.options}><label><input type="radio" name="media" checked={data.mediaConsent===true} onChange={()=>change("mediaConsent",true)}/>我同意 I consent</label><label><input type="radio" name="media" checked={data.mediaConsent===false} onChange={()=>change("mediaConsent",false)}/>我不同意 I do not consent</label></div></fieldset>
-    <fieldset className={styles.fieldset}><legend>Biography / Profile Photo 公開使用 <b>*</b></legend><p>是否授權 H Infinity 對外刊登本表提供嘅 Biography 同個人照片，作參加者介紹及相關宣傳？</p><div className={styles.options}><label><input type="radio" name="profile" checked={data.profileConsent===true} onChange={()=>change("profileConsent",true)}/>同意公開 Public use permitted</label><label><input type="radio" name="profile" checked={data.profileConsent===false} onChange={()=>change("profileConsent",false)}/>只供內部使用 Internal use only</label></div></fieldset>
-    <div className={styles.privacy}><h3>個人資料使用及更正</h3><p>資料由香港籽鷂文化作 H Infinity 參加者管理、飲食安排、緊急聯絡及經另外授權嘅宣傳用途。包括照片、食物敏感及緊急聯絡資料，均會記錄於 H Infinity 受權限控制嘅內部 Notion Application 頁面，供相關授權工作人員處理。Notion 作為第三方服務供應商會處理相關資料。資料不會出售予第三方。</p><p>你可透過 info@hinfinityhk.com 要求查閱、更正資料或撤回日後公開使用授權；已發布嘅素材會於合理可行範圍內處理。</p><p>詳情參閱 <a href="/privacy" target="_blank" rel="noopener noreferrer">網站私隱及個人資料政策</a>。</p></div>
+    <div className={styles.heading}><span>03 / CONSENT & SIGNATURE</span><h2>留低過程，繼續做落去。</h2><p>H Infinity 會記錄計劃嘅真實實踐過程。請先細閱攝錄及公開使用範圍，再逐項勾選確認授權。</p></div>
+    <div className={styles.privacy}><h3>活動紀錄及內部使用</h3><p>計劃期間可能進行攝影、錄影、錄音，作項目紀錄、活動行政、內部檢討及必要嘅資助報告。可識別身份嘅影像、聲音或個人簡介如要對外宣傳，會按你以下授權範圍處理。</p></div>
+    <fieldset className={styles.fieldset}><legend>公開宣傳及成果展示 Media Consent <b>*</b></legend><p>我明白並同意香港籽鷂文化於 H Infinity 相關官方網站、社交媒體、活動回顧、海報、招募宣傳、成果報告及媒體介紹中，使用可辨認本人身份嘅肖像、聲音、姓名或訪問內容。</p><div className={styles.checks}><label><input type="checkbox" required checked={data.mediaConsent} onChange={e=>change("mediaConsent",e.target.checked)}/>我已閱讀以上用途，並明確同意相關攝錄及公開使用。 I have read and consent to this use.</label></div></fieldset>
+    <fieldset className={styles.fieldset}><legend>Biography / Profile Photo 公開使用 <b>*</b></legend><p>我同意 H Infinity 將本表提交嘅個人簡介及相片，用於參加者介紹、計劃相關官方宣傳、成果展示及項目刊物。</p><div className={styles.checks}><label><input type="checkbox" required checked={data.profileConsent} onChange={e=>change("profileConsent",e.target.checked)}/>我已閱讀以上用途，並明確同意公開使用我的 Biography 及 Profile Photo。 I consent to public use.</label></div></fieldset>
+    <div className={styles.privacy}><h3>個人資料使用及更正</h3><p>資料由香港籽鷂文化作 H Infinity 參加者管理、飲食安排、緊急聯絡及經另外授權嘅宣傳用途。包括照片、食物敏感及緊急聯絡資料，均會記錄於 H Infinity 受權限控制嘅內部 Notion Application 頁面，供相關授權工作人員處理。Notion 作為第三方服務供應商會處理相關資料。資料不會出售予第三方。</p><p>如你對攝錄或公開使用有任何疑問，請在提交前聯絡 info@hinfinityhk.com。你亦可申請查閱、更正資料或撤回日後公開使用授權；已發布嘅素材會於合理可行範圍內處理。</p><p>詳情參閱 <a href="/privacy" target="_blank" rel="noopener noreferrer">網站私隱及個人資料政策</a>。</p></div>
     <div className={styles.checks}><label><input required type="checkbox" checked={data.privacyAcknowledged} onChange={e=>change("privacyAcknowledged",e.target.checked)}/>我已閱讀並理解資料收集、活動紀錄及公開使用授權安排。</label><label><input required type="checkbox" checked={data.accurateInfoDeclared} onChange={e=>change("accurateInfoDeclared",e.target.checked)}/>我確認填寫資料真確，並知道可向 H Infinity 查詢或修改。</label></div>
     <label className={styles.field}>電子簽署 Electronic Signature <b>*</b><input required maxLength={100} value={data.signatureName} onChange={e=>change("signatureName",e.target.value)} placeholder="填寫同上面一致嘅中文或英文姓名"/><small>提交時會記錄姓名、簽署時間及 Consent 條款版本。未成年參加者應另行取得監護人確認。</small></label>
     {error&&<p className={styles.error} role="alert">{error}</p>}
