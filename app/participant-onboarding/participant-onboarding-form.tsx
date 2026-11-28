@@ -92,7 +92,7 @@ export function ParticipantOnboardingForm(){
  }
  if(status==="loading")return <section className={styles.center}><p>正在驗證邀請連結…</p></section>;
  if(status==="invalid")return <section className={styles.center}><h1>邀請連結無效或已過期。</h1><p>請聯絡 <a href="mailto:info@hinfinityhk.com">info@hinfinityhk.com</a> 取得最新參加者連結。</p></section>;
- if(status==="submitted")return <section className={styles.center}><span className={styles.kicker}>SUBMISSION RECEIVED</span><h1>收到。準備一齊開始。</h1><p>你嘅資料、照片、同意選擇同電子簽署已提交到 H Infinity 內部 Notion Application Record。</p><p>如需更正資料或更改公開使用授權，請聯絡 info@hinfinityhk.com。</p></section>;
+ if(status==="submitted")return <section className={styles.center}><span className={styles.kicker}>SUBMISSION RECEIVED</span><h1>收到。準備一齊開始。</h1><p>你嘅參加者資料、照片、同意選擇及電子簽署已成功提交。我哋期待同你一齊展開 H Infinity 嘅文化實踐旅程！</p><p>如需更正資料或更改公開使用授權，請聯絡 info@hinfinityhk.com。</p></section>;
  return <div className={styles.wrap}>
   <header className={styles.hero}>
    <span className={styles.kicker}>H INFINITY / COHORT 02 / PARTICIPANT ONLY</span>
