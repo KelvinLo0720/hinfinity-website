@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_BASE = "https://api.notion.com/v1";
-const CONSENT_VERSION = "cohort02-2026-11-v1";
+const CONSENT_VERSION = "cohort02-2026-11-v2-safety";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const schema = z.object({
@@ -25,6 +25,7 @@ const schema = z.object({
   emergencyPhone: z.string().trim().min(8).max(30),
   mediaConsent: z.literal(true),
   profileConsent: z.literal(true),
+  safetyAcknowledged: z.literal(true),
   privacyAcknowledged: z.literal(true),
   accurateInfoDeclared: z.literal(true),
   signatureName: z.string().trim().min(1).max(100)
@@ -197,6 +198,7 @@ export async function POST(request: Request) {
       line("緊急聯絡電話", v.emergencyPhone),
       line("公開媒體宣傳使用授權", v.mediaConsent ? "同意" : "不同意"),
       line("Biography 及照片公開使用授權", v.profileConsent ? "同意" : "不同意"),
+      line("活動安全及參加者責任確認", v.safetyAcknowledged ? "已閱讀、理解及同意遵守" : "未確認"),
       line("私隱聲明確認", "已閱讀及確認"),
       line("資料真確聲明", "已確認"),
       line("電子簽署姓名", v.signatureName),
@@ -214,6 +216,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ submitted: true, progress }, { headers: { "Cache-Control":"no-store" } });
   } catch (error) {
     console.error("Onboarding submission error", error instanceof Error ? error.message : "unknown");
-    return reject("暫時未能儲存至 Notion，請稍後再試或聯絡團隊。", 500);
+    return reject("暫時未能儲存資料，請稍後再試或聯絡團隊。", 500);
   }
 }
