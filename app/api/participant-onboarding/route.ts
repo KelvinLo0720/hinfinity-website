@@ -1,90 +1,197 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { notionJson, getNotionToken, paragraph, heading2, heading3 } from "@/lib/notion-applications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const NOTION_VERSION = "2026-03-11";
+const NOTION_BASE = "https://api.notion.com/v1";
 const CONSENT_VERSION = "cohort02-2026-11-v1";
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 const schema = z.object({
- chineseName:z.string().trim().min(1).max(100),
- englishName:z.string().trim().min(1).max(100),
- email:z.email(), phone:z.string().trim().min(8).max(30),
- teamName:z.string().trim().max(150),
- biography:z.string().trim().min(20).max(1500),
- dietary:z.array(z.enum(["none","vegetarian","vegan","no-beef","no-pork","other"])).min(1),
- allergies:z.string().trim().max(1000),
- emergencyName:z.string().trim().min(1).max(100),
- emergencyRelationship:z.string().trim().min(1).max(100),
- emergencyPhone:z.string().trim().min(8).max(30),
- mediaConsent:z.boolean(),profileConsent:z.boolean(),
- privacyAcknowledged:z.literal(true),
- signatureName:z.string().trim().min(1).max(100)
+  chineseName: z.string().trim().min(1).max(100),
+  englishName: z.string().trim().min(1).max(100),
+  email: z.email(),
+  phone: z.string().trim().min(8).max(30),
+  teamName: z.string().trim().max(150),
+  biography: z.string().trim().min(20).max(1500),
+  dietary: z.array(z.enum(["none", "vegetarian", "vegan", "no-beef", "no-pork", "other"])).min(1),
+  allergies: z.string().trim().max(1000),
+  emergencyName: z.string().trim().min(1).max(100),
+  emergencyRelationship: z.string().trim().min(1).max(100),
+  emergencyPhone: z.string().trim().min(8).max(30),
+  mediaConsent: z.boolean(),
+  profileConsent: z.boolean(),
+  privacyAcknowledged: z.literal(true),
+  accurateInfoDeclared: z.literal(true),
+  signatureName: z.string().trim().min(1).max(100)
 });
-function fail(error:string,status=400) {
- return NextResponse.json({error},{status,headers:{"Cache-Control":"no-store"}});
+
+type SignedInvite = { pageId: string; memberId: string; email: string; exp: number };
+
+function reject(error: string, status = 400) {
+  return NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
-function signature(bytes:Uint8Array,mime:string) {
- if(mime==="image/jpeg") return bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
- if(mime==="image/png") return [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
- if(mime==="image/webp") return Buffer.from(bytes.subarray(0,4)).toString()==="RIFF"&&Buffer.from(bytes.subarray(8,12)).toString()==="WEBP";
- return false;
+function verifyInvite(raw: unknown): SignedInvite | null {
+  const secret = process.env.PARTICIPANT_ONBOARDING_SIGNING_SECRET;
+  if (!secret || secret.length < 32 || typeof raw !== "string" || raw.length > 1500) return null;
+  const pieces = raw.split(".");
+  if (pieces.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(pieces[0]) || !/^[a-f0-9]{64}$/.test(pieces[1])) return null;
+  const expected = crypto.createHmac("sha256", secret).update(pieces[0]).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(pieces[1], "hex"), Buffer.from(expected, "hex"))) return null;
+  try {
+    const obj: unknown = JSON.parse(Buffer.from(pieces[0], "base64url").toString("utf8"));
+    if (!obj || typeof obj !== "object") return null;
+    const x = obj as Record<string, unknown>;
+    if (
+      typeof x.pageId !== "string" ||
+      !/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(x.pageId) ||
+      typeof x.memberId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x.memberId) ||
+      typeof x.email !== "string" || !z.email().safeParse(x.email).success ||
+      typeof x.exp !== "number" || !Number.isSafeInteger(x.exp) ||
+      x.exp * 1000 <= Date.now()
+    ) return null;
+    return { pageId: x.pageId, memberId: x.memberId, email: x.email, exp: x.exp };
+  } catch { return null; }
 }
-export async function POST(request:Request){
- const origin=request.headers.get("origin");
- const own=new URL(request.url).origin;
- const site=process.env.NEXT_PUBLIC_SITE_URL;
- if(origin && origin!==own && (!site || origin!==new URL(site).origin))return fail("Invalid origin",403);
- const db=getSupabaseAdmin();
- if(!db)return fail("Onboarding service unavailable",503);
- try {
-  const f=await request.formData();
-  const token=f.get("token");
-  if(typeof token!=="string"||!/^[a-f0-9]{64}$/.test(token))return fail("邀請連結無效。",403);
-  const hash=crypto.createHash("sha256").update(token).digest("hex");
-  const result=await db.from("participant_onboarding_invites").select("id,participant_ref,participant_email,expires_at,used_at").eq("token_hash",hash).maybeSingle();
-  if(result.error)throw result.error;
-  const invite=result.data;
-  if(!invite||Date.parse(invite.expires_at)<=Date.now())return fail("邀請連結無效或已過期。",403);
-  if(f.get("action")==="check")return NextResponse.json({valid:true,submitted:!!invite.used_at},{headers:{"Cache-Control":"no-store"}});
-  if(f.get("action")!=="submit")return fail("Invalid action");
-  if(invite.used_at)return fail("此邀請已提交。",409);
-  const raw=f.get("payload");
-  if(typeof raw!=="string"||raw.length>16000)return fail("資料格式不正確。");
-  let parsed:unknown;
-  try{parsed=JSON.parse(raw);}catch{return fail("資料格式不正確。");}
-  const r=schema.safeParse(parsed);
-  if(!r.success)return fail("請檢查所有必填資料及授權選擇。");
-  const v=r.data;
-  if(v.email.toLowerCase()!==invite.participant_email.toLowerCase())return fail("電郵與邀請資料不符。",403);
-  if(v.signatureName!==v.chineseName&&v.signatureName!==v.englishName)return fail("電子簽署姓名須與個人資料一致。");
-  if(v.dietary.includes("none")&&v.dietary.length>1)return fail("飲食要求選項互相衝突。");
-  const photo=f.get("photo");
-  if(!(photo instanceof File)||photo.size<1||photo.size>5242880)return fail("請上載 5MB 以下個人照片。");
-  const exts:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
-  if(!exts[photo.type])return fail("只接受 JPG、PNG 或 WEBP。");
-  const bytes=new Uint8Array(await photo.arrayBuffer());
-  if(!signature(bytes,photo.type))return fail("照片格式不正確。");
-  const path=invite.id+"/"+crypto.randomUUID()+"."+exts[photo.type];
-  const upload=await db.storage.from("participant-profile-photos").upload(path,bytes,{contentType:photo.type,upsert:false});
-  if(upload.error)throw upload.error;
-  const ins=await db.from("participant_onboarding_submissions").insert({
-   invite_id:invite.id,participant_ref:invite.participant_ref,
-   chinese_name:v.chineseName,english_name:v.englishName,email:v.email,
-   phone:v.phone,team_name:v.teamName,biography:v.biography,photo_path:path,
-   dietary_preferences:v.dietary,food_allergies:v.allergies,
-   emergency_name:v.emergencyName,emergency_relationship:v.emergencyRelationship,
-   emergency_phone:v.emergencyPhone,media_consent:v.mediaConsent,
-   profile_consent:v.profileConsent,privacy_acknowledged:v.privacyAcknowledged,
-   signature_name:v.signatureName,consent_version:CONSENT_VERSION
-  });
-  if(ins.error){
-   await db.storage.from("participant-profile-photos").remove([path]);
-   if(ins.error.code==="23505")return fail("此邀請已提交。",409);
-   throw ins.error;
+function secureOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  const local = new URL(request.url).origin;
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  return origin === local || (!!configured && origin === new URL(configured).origin);
+}
+function validImage(bytes: Uint8Array, type: string) {
+  if (type === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (type === "image/png") return [137,80,78,71,13,10,26,10].every((b,i) => bytes[i] === b);
+  if (type === "image/webp") return Buffer.from(bytes.subarray(0,4)).toString() === "RIFF" && Buffer.from(bytes.subarray(8,12)).toString() === "WEBP";
+  return false;
+}
+function marker(invite: SignedInvite) {
+  return "Onboarding Member ID: " + invite.memberId;
+}
+async function listMemberMarkers(pageId: string) {
+  let cursor: string | undefined;
+  const found = new Set<string>();
+  // A large team application may have other application blocks; scan all pages.
+  for (let i = 0; i < 30; i++) {
+    const path = "/blocks/" + pageId + "/children?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : "");
+    const response = await notionJson<{ results: any[]; has_more: boolean; next_cursor: string | null }>(path);
+    for (const block of response.results || []) {
+      if (block.type !== "heading_3") continue;
+      const text = (block.heading_3?.rich_text || []).map((t: any) => t.plain_text || t.text?.content || "").join("");
+      if (text.startsWith("Onboarding Member ID: ")) found.add(text.slice("Onboarding Member ID: ".length));
+    }
+    if (!response.has_more) return found;
+    if (!response.next_cursor) throw new Error("Notion returned incomplete pagination.");
+    cursor = response.next_cursor;
   }
-  const marked=await db.from("participant_onboarding_invites").update({used_at:new Date().toISOString()}).eq("id",invite.id);
-  if(marked.error)console.error("Invite state update failed",marked.error.code);
-  return NextResponse.json({submitted:true},{headers:{"Cache-Control":"no-store"}});
- }catch(e){console.error("Onboarding error",e instanceof Error?e.message:"unknown");return fail("暫時未能提交，請聯絡團隊。",500);}
+  throw new Error("Application page too long to verify previous onboarding entries.");
+}
+async function ensureApplication(pageId: string) {
+  const page = await notionJson<{ parent?: { type: string; data_source_id?: string }; archived?: boolean }>(
+    "/pages/" + pageId
+  );
+  if (page.archived || page.parent?.type !== "data_source_id") throw new Error("Not a current application record.");
+  // Confirm this page belongs to the EXISTING Applications source rather than any arbitrary Notion page.
+  const { resolveApplicationsDataSourceId } = await import("@/lib/notion-applications");
+  if (page.parent.data_source_id !== await resolveApplicationsDataSourceId()) throw new Error("Not in Applications data source.");
+}
+async function uploadImage(file: File, bytes: Uint8Array) {
+  const authorization = "Bearer " + getNotionToken();
+  const filename = "Participant_Profile_" + crypto.randomUUID() +
+    ({ "image/jpeg":".jpg", "image/png":".png", "image/webp":".webp" } as Record<string,string>)[file.type];
+  const createdResponse = await fetch(NOTION_BASE + "/file_uploads", {
+    method: "POST",
+    headers: { Authorization: authorization, "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "single_part", filename, content_type: file.type }),
+    cache: "no-store"
+  });
+  const created = await createdResponse.json();
+  if (!createdResponse.ok || !created.upload_url) throw new Error("Notion photo upload creation failed.");
+  const form = new FormData();
+  form.append("file", new File([bytes], filename, { type: file.type }), filename);
+  const response = await fetch(created.upload_url, {
+    method: "POST", headers: { Authorization: authorization, "Notion-Version": NOTION_VERSION },
+    body: form, cache: "no-store"
+  });
+  const uploaded = await response.json();
+  if (!response.ok || uploaded.status !== "uploaded") throw new Error("Notion photo upload failed.");
+  return uploaded.id as string;
+}
+function line(label: string, value: string) { return paragraph(label + "：" + value); }
+
+export async function POST(request: Request) {
+  if (!secureOrigin(request)) return reject("Invalid origin", 403);
+  if (!process.env.NOTION_API_KEY || !process.env.PARTICIPANT_ONBOARDING_SIGNING_SECRET) {
+    return reject("Onboarding 尚未設定完成，請聯絡團隊。", 503);
+  }
+  try {
+    const form = await request.formData();
+    const invite = verifyInvite(form.get("token"));
+    if (!invite) return reject("邀請連結無效或已過期。", 403);
+    await ensureApplication(invite.pageId);
+    const existing = await listMemberMarkers(invite.pageId);
+    if (form.get("action") === "check") {
+      return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email }, {
+        headers: { "Cache-Control": "no-store" }
+      });
+    }
+    if (form.get("action") !== "submit") return reject("Invalid action.");
+    if (existing.has(invite.memberId)) return reject("你已經完成提交，無需重複填寫。", 409);
+    const raw = form.get("payload");
+    if (typeof raw !== "string" || raw.length > 16000) return reject("資料格式不正確。");
+    let obj: unknown;
+    try { obj = JSON.parse(raw); } catch { return reject("資料格式不正確。"); }
+    const parsed = schema.safeParse(obj);
+    if (!parsed.success) return reject("請檢查必填資料、授權選擇及電子簽署。");
+    const v = parsed.data;
+    if (v.email.toLowerCase() !== invite.email.toLowerCase()) return reject("請使用邀請所屬電郵地址。", 403);
+    if (v.signatureName !== v.chineseName && v.signatureName !== v.englishName) return reject("簽署姓名須與填寫資料一致。");
+    if (v.dietary.includes("none") && v.dietary.length > 1) return reject("飲食要求選項互相衝突。");
+    const photo = form.get("photo");
+    if (!(photo instanceof File) || photo.size < 1 || photo.size > MAX_IMAGE_BYTES) return reject("個人照片必須為 5MB 或以下。");
+    if (!["image/jpeg","image/png","image/webp"].includes(photo.type)) return reject("只接受 JPG、PNG 或 WEBP。");
+    const bytes = new Uint8Array(await photo.arrayBuffer());
+    if (!validImage(bytes, photo.type)) return reject("個人照片格式無效。");
+
+    const uploadId = await uploadImage(photo, bytes);
+    const signedAt = new Date().toISOString();
+    const blocks = [
+      heading2("Participant Onboarding｜" + v.chineseName),
+      heading3(marker(invite)),
+      line("中文姓名", v.chineseName),
+      line("English Name", v.englishName),
+      line("Email", v.email),
+      line("電話", v.phone),
+      line("團隊／項目名稱", v.teamName || "未提供"),
+      line("Biography", v.biography),
+      {
+        object: "block", type: "image",
+        image: { type: "file_upload", file_upload: { id: uploadId }, caption: [{ type:"text", text:{content:"Profile Photo｜" + v.chineseName} }] }
+      },
+      line("飲食要求", v.dietary.join(", ")),
+      line("食物敏感", v.allergies || "無申報"),
+      line("緊急聯絡人", v.emergencyName),
+      line("緊急聯絡人關係", v.emergencyRelationship),
+      line("緊急聯絡電話", v.emergencyPhone),
+      line("公開媒體宣傳使用授權", v.mediaConsent ? "同意" : "不同意"),
+      line("Biography 及照片公開使用授權", v.profileConsent ? "同意" : "不同意"),
+      line("私隱聲明確認", "已閱讀及確認"),
+      line("資料真確聲明", "已確認"),
+      line("電子簽署姓名", v.signatureName),
+      line("Consent 條款版本", CONSENT_VERSION),
+      line("簽署及提交時間（UTC）", signedAt)
+    ];
+    await notionJson("/blocks/" + invite.pageId + "/children", {
+      method: "PATCH", body: JSON.stringify({ children: blocks })
+    });
+    return NextResponse.json({ submitted: true }, { headers: { "Cache-Control":"no-store" } });
+  } catch (error) {
+    console.error("Onboarding submission error", error instanceof Error ? error.message : "unknown");
+    return reject("暫時未能儲存至 Notion，請稍後再試或聯絡團隊。", 500);
+  }
 }
