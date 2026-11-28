@@ -92,13 +92,30 @@ async function listMemberMarkers(pageId: string) {
   throw new Error("Application page too long to verify previous onboarding entries.");
 }
 async function ensureApplication(pageId: string) {
-  const page = await notionJson<{ parent?: { type: string; data_source_id?: string }; archived?: boolean }>(
-    "/pages/" + pageId
-  );
+  const page = await notionJson<{
+    parent?: { type: string; data_source_id?: string };
+    archived?: boolean;
+    properties?: Record<string, { type?: string; number?: number }>;
+  }>("/pages/" + pageId);
   if (page.archived || page.parent?.type !== "data_source_id") throw new Error("Not a current application record.");
-  // Confirm this page belongs to the EXISTING Applications source rather than any arbitrary Notion page.
   const { resolveApplicationsDataSourceId } = await import("@/lib/notion-applications");
   if (page.parent.data_source_id !== await resolveApplicationsDataSourceId()) throw new Error("Not in Applications data source.");
+  const teamSize = page.properties?.["Team Size"]?.number;
+  if (!Number.isInteger(teamSize) || !teamSize || teamSize < 1 || teamSize > 5) {
+    throw new Error("Team Size must be between 1 and 5 before issuing an onboarding invitation.");
+  }
+  return teamSize;
+}
+async function syncTeamProgress(pageId: string, teamSize: number) {
+  // Always recalculate from saved Notion member blocks, never from request claims.
+  const completed = await listMemberMarkers(pageId);
+  const count = Math.min(completed.size, teamSize);
+  const label = count + "/" + teamSize + (count === teamSize ? " · Complete" : " · In progress");
+  await notionJson("/pages/" + pageId, {
+    method: "PATCH",
+    body: JSON.stringify({ properties: { "Onboarding Progress": { rich_text: [{ text: { content: label } }] } } })
+  });
+  return { completed: count, total: teamSize };
 }
 async function uploadImage(file: File, bytes: Uint8Array) {
   const authorization = "Bearer " + getNotionToken();
@@ -133,7 +150,7 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const invite = verifyInvite(form.get("token"));
     if (!invite) return reject("邀請連結無效或已過期。", 403);
-    await ensureApplication(invite.pageId);
+    const teamSize = await ensureApplication(invite.pageId);
     const existing = await listMemberMarkers(invite.pageId);
     if (form.get("action") === "check") {
       return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email }, {
@@ -189,7 +206,12 @@ export async function POST(request: Request) {
     await notionJson("/blocks/" + invite.pageId + "/children", {
       method: "PATCH", body: JSON.stringify({ children: blocks })
     });
-    return NextResponse.json({ submitted: true }, { headers: { "Cache-Control":"no-store" } });
+    // Submission is saved before the derived progress is updated. A failed progress update
+    // must not mislead the participant into submitting the same consent a second time.
+    let progress = { completed: existing.size + 1, total: teamSize };
+    try { progress = await syncTeamProgress(invite.pageId, teamSize); }
+    catch (err) { console.error("Onboarding progress sync failed", err instanceof Error ? err.message : "unknown"); }
+    return NextResponse.json({ submitted: true, progress }, { headers: { "Cache-Control":"no-store" } });
   } catch (error) {
     console.error("Onboarding submission error", error instanceof Error ? error.message : "unknown");
     return reject("暫時未能儲存至 Notion，請稍後再試或聯絡團隊。", 500);
