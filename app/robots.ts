@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api/", "/apply/"]
+      disallow: ["/admin", "/api/", "/apply/", "/participant-onboarding"]
     },
     sitemap: "https://hinfinityhk.com/sitemap.xml",
     host: "https://hinfinityhk.com"
