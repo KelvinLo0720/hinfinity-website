@@ -114,7 +114,7 @@ export function ParticipantOnboardingForm(){
       <textarea required minLength={20} maxLength={1500} rows={5} value={data.biography} onChange={e=>change("biography",e.target.value)} placeholder="你嘅興趣、生活背景，或者最近有啲咩香港文化同社區議題令你好奇？"/>
       <small>{data.biography.length} / 1500 characters（建議約 150 字）</small>
     </label>
-    <label className={styles.field}>Profile Photo｜個人照片 <b>*</b><input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]||null)}/><small>清晰正面或半身照，JPG／PNG／WEBP，最多 5MB。是否用於公開宣傳由你下一頁決定。</small></label>
+    <label className={styles.field}>Profile Photo｜個人照片 <b>*</b><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]||null)}/><small>清晰正面或半身照，JPG／PNG／WEBP，最多 5MB。是否用於公開宣傳由你下一頁決定。</small></label>
     <div className={styles.heading}><span>02 / FOOD & EMERGENCY</span><h2>照顧好大家。</h2><p>以下資料會記錄到 H Infinity 嘅內部 Notion，供活動安排及緊急聯絡使用。</p></div>
     <fieldset className={styles.fieldset}><legend>飲食要求 Dietary Preference <b>*</b></legend><div className={styles.options}>{dietOptions.map(([value,label])=><label key={value}><input type="checkbox" checked={data.dietary.includes(value)} onChange={()=>toggleDiet(value)}/>{label}</label>)}</div></fieldset>
     <label className={styles.field}>食物敏感 Food Allergies（如無可留空）<textarea rows={2} maxLength={1000} value={data.allergies} onChange={e=>change("allergies",e.target.value)} placeholder="食物種類、敏感程度及注意事項"/></label>
