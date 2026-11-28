@@ -113,7 +113,7 @@ async function uploadImage(file: File, bytes: Uint8Array) {
   const created = await createdResponse.json();
   if (!createdResponse.ok || !created.upload_url) throw new Error("Notion photo upload creation failed.");
   const form = new FormData();
-  form.append("file", new File([bytes], filename, { type: file.type }), filename);
+  form.append("file", file, filename);
   const response = await fetch(created.upload_url, {
     method: "POST", headers: { Authorization: authorization, "Notion-Version": NOTION_VERSION },
     body: form, cache: "no-store"
