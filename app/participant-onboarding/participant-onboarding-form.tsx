@@ -7,7 +7,7 @@ type Values = {
  chineseName:string; englishName:string; email:string; phone:string;
  teamName:string; biography:string; dietary:string[]; allergies:string;
  emergencyName:string; emergencyRelationship:string; emergencyPhone:string;
- mediaConsent:boolean; profileConsent:boolean;
+ mediaConsent:boolean; profileConsent:boolean; safetyAcknowledged:boolean;
  privacyAcknowledged:boolean; accurateInfoDeclared:boolean;
  signatureName:string;
 };
@@ -15,7 +15,7 @@ const empty:Values={
  chineseName:"",englishName:"",email:"",phone:"",teamName:"",biography:"",
  dietary:["none"],allergies:"",emergencyName:"",emergencyRelationship:"",
  emergencyPhone:"",mediaConsent:false,profileConsent:false,
- privacyAcknowledged:false,accurateInfoDeclared:false,signatureName:""
+ privacyAcknowledged:false,accurateInfoDeclared:false,safetyAcknowledged:false,signatureName:""
 };
 const dietOptions=[
  ["none","無特別要求 No special requirements"],
@@ -80,7 +80,7 @@ export function ParticipantOnboardingForm(){
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setError("");
   if(preview){setError("呢個係純預覽模式，唔會提交或儲存任何資料。");return;}
-  if(!data.mediaConsent||!data.profileConsent){setError("請先閱讀並勾選兩項攝錄及公開使用授權。");return;}
+  if(!data.mediaConsent||!data.profileConsent||!data.safetyAcknowledged){setError("請先閱讀並勾選公開使用授權及活動安全確認事項。");return;}
   if(data.signatureName.trim()!==data.chineseName.trim()&&data.signatureName.trim()!==data.englishName.trim()){
    setError("請輸入同個人資料一致嘅中文或英文姓名作電子簽署。");return;
   }
@@ -141,6 +141,20 @@ export function ParticipantOnboardingForm(){
     <fieldset className={styles.fieldset}><legend>公開宣傳及成果展示 Media Consent <b>*</b></legend><p>我明白並同意香港籽鷂文化於 H Infinity 相關官方網站、社交媒體、活動回顧、海報、招募宣傳、成果報告及媒體介紹中，使用可辨認本人身份嘅肖像、聲音、姓名或訪問內容。</p><div className={styles.checks}><label><input type="checkbox" required checked={data.mediaConsent} onChange={e=>change("mediaConsent",e.target.checked)}/>我已閱讀以上用途，並明確同意相關攝錄及公開使用。 I have read and consent to this use.</label></div></fieldset>
     <fieldset className={styles.fieldset}><legend>Biography / Profile Photo 公開使用 <b>*</b></legend><p>我同意 H Infinity 將本表提交嘅個人簡介及相片，用於參加者介紹、計劃相關官方宣傳、成果展示及項目刊物。</p><div className={styles.checks}><label><input type="checkbox" required checked={data.profileConsent} onChange={e=>change("profileConsent",e.target.checked)}/>我已閱讀以上用途，並明確同意公開使用我的 Biography 及 Profile Photo。 I consent to public use.</label></div></fieldset>
     <div className={styles.privacy}><h3>個人資料使用及更正</h3><p>資料由香港籽鷂文化作 H Infinity 參加者管理、飲食安排、緊急聯絡及經另外授權嘅宣傳用途。包括照片、食物敏感及緊急聯絡資料，均會記錄於受權限控制嘅 H Infinity 內部管理系統，僅供獲授權嘅工作人員按需要處理。資料不會出售予第三方。</p><p>如你對攝錄或公開使用有任何疑問，請在提交前聯絡 info@hinfinityhk.com。你亦可申請查閱、更正資料或撤回日後公開使用授權；已發布嘅素材會於合理可行範圍內處理。</p><p>詳情參閱 <a href="/privacy" target="_blank" rel="noopener noreferrer">網站私隱及個人資料政策</a>。</p></div>
+    <fieldset className={styles.fieldset}><legend>活動安全及參加者責任 <b>*</b></legend>
+     <p>為確保大家能夠安心參與 H Infinity，請細閱以下事項：</p>
+     <p><strong>1. 個人財物</strong></p>
+     <p>參加者應自行妥善保管個人財物，包括手機、電腦、相機及其他隨身物品。活動期間如有遺失或損壞，請盡快通知工作人員。</p>
+     <p><strong>2. 個人安全</strong></p>
+     <p>參加者應留意自身安全及現場環境，特別是在戶外活動、社區考察、實地研究及項目測試期間，並遵守場地規則及工作人員的合理安全指示。</p>
+     <p><strong>3. 健康及身體狀況</strong></p>
+     <p>參加者應按自身健康及身體狀況判斷是否適合參與個別活動。如感到不適、受傷，或遇到任何安全問題，應立即通知工作人員，以便安排適切協助。</p>
+     <p><strong>4. 個人行為及對他人的尊重</strong></p>
+     <p>參加者應以負責任及尊重他人的態度參與活動，避免作出可能危及自己或他人安全的行為，並尊重社區居民、活動場地及公共設施。</p>
+     <p><strong>5. 主辦方的責任</strong></p>
+     <p>香港籽鷂文化會在合理可行範圍內採取適當的活動安全措施。參加者須為其個人行為及財物保管承擔合理責任。任何事故或損失的責任，將按實際情況及適用法律處理。</p>
+     <div className={styles.checks}><label><input required type="checkbox" checked={data.safetyAcknowledged} onChange={e=>change("safetyAcknowledged",e.target.checked)}/>我已閱讀並理解上述活動安全及參加者責任事項，並同意在參與 H Infinity 期間遵守相關安排。</label></div>
+    </fieldset>
     <div className={styles.checks}><label><input required type="checkbox" checked={data.privacyAcknowledged} onChange={e=>change("privacyAcknowledged",e.target.checked)}/>我已閱讀並理解資料收集、活動紀錄及公開使用授權安排。</label><label><input required type="checkbox" checked={data.accurateInfoDeclared} onChange={e=>change("accurateInfoDeclared",e.target.checked)}/>我確認填寫資料真確，並知道可向 H Infinity 查詢或修改。</label></div>
     <label className={styles.field}>電子簽署 Electronic Signature <b>*</b><input required maxLength={100} value={data.signatureName} onChange={e=>change("signatureName",e.target.value)} placeholder="填寫同上面一致嘅中文或英文姓名"/><small>提交時會記錄簽署姓名、簽署時間及同意條款版本。未成年參加者應另行取得監護人確認。</small></label>
     {error&&<p className={styles.error} role="alert">{error}</p>}
