@@ -27,7 +27,6 @@ const dietOptions=[
 ];
 export function ParticipantOnboardingForm(){
  const [token,setToken]=useState("");
- const [preview,setPreview]=useState(false);
  const [status,setStatus]=useState<"loading"|"invalid"|"ready"|"submitted">("loading");
  const [step,setStep]=useState<1|2>(1);
  const [data,setData]=useState<Values>(empty);
@@ -36,12 +35,6 @@ export function ParticipantOnboardingForm(){
  const [busy,setBusy]=useState(false);
  function change<K extends keyof Values>(key:K,value:Values[K]){setData(prev=>({...prev,[key]:value}));}
  useEffect(()=>{
-  if(new URLSearchParams(window.location.search).get("demo")==="1"){
-   setPreview(true);
-   setData(prev=>({...prev,email:"preview@example.com"}));
-   setStatus("ready");
-   return;
-  }
   const raw=window.location.hash.replace(/^#/,"");
   const supplied=new URLSearchParams(raw).get("token")||"";
   window.history.replaceState(null,"",window.location.pathname);
@@ -79,7 +72,6 @@ export function ParticipantOnboardingForm(){
  }
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setError("");
-  if(preview){setError("呢個係純預覽模式，唔會提交或儲存任何資料。");return;}
   if(!data.mediaConsent||!data.profileConsent||!data.safetyAcknowledged){setError("請先閱讀並勾選公開使用授權及活動安全確認事項。");return;}
   if(data.signatureName.trim()!==data.chineseName.trim()&&data.signatureName.trim()!==data.englishName.trim()){
    setError("請輸入同個人資料一致嘅中文或英文姓名作電子簽署。");return;
@@ -108,7 +100,6 @@ export function ParticipantOnboardingForm(){
    <p>兩個部分：先填參加者資料，再閱讀並簽署 Consent。每位參加者都要獨立填一次，包括同一團隊嘅組員。</p>
    <div className={styles.progress}><span className={step===1?styles.active:""}>01 — YOUR PROFILE</span><span className={step===2?styles.active:""}>02 — YOUR CONSENT</span></div>
   </header>
-  {preview && <div role="status" className={styles.privacy}><strong>DEMO / 純預覽模式</strong><p>可以自由查看 Step 01 同 Step 02。呢個版本唔需要 Invitation Link，亦唔會儲存或上載任何資料。</p></div>}
   <div className={styles.panel}>
    {step===1?<form onSubmit={toStepTwo}>
     <div className={styles.heading}><span>01 / PARTICIPANT INFORMATION</span><h2>介紹一下自己。</h2><p>唔需要寫得太正式，我哋想了解你真實嘅興趣同想法。</p></div>
@@ -134,7 +125,7 @@ export function ParticipantOnboardingForm(){
     </div>
     <p className={styles.note}>請預先通知緊急聯絡人已提供其資料。緊急聯絡資料不會用作宣傳。</p>
     {error&&<p className={styles.error} role="alert">{error}</p>}
-    {preview ? <button type="button" className={styles.primary} onClick={()=>{setError("");setStep(2);window.scrollTo({top:0,behavior:"smooth"});}}>預覽第二部分：Consent & Signature →</button> : <button type="submit" className={styles.primary}>下一步：同意事項及簽署 →</button>}
+    <button type="submit" className={styles.primary}>下一步：同意事項及簽署 →</button>
    </form>:<form onSubmit={submit}>
     <div className={styles.heading}><span>03 / CONSENT & SIGNATURE</span><h2>每個故事，都值得被好好記錄。</h2><p>H Infinity 會記錄計劃嘅真實實踐過程。請先細閱攝錄及公開使用範圍，再逐項勾選確認授權。</p></div>
     <div className={styles.privacy}><h3>活動紀錄及內部使用</h3><p>計劃期間可能進行攝影、錄影、錄音，作項目紀錄、活動行政、內部檢討及必要嘅資助報告。可識別身份嘅影像、聲音或個人簡介如要對外宣傳，會按你以下授權範圍處理。</p></div>
@@ -158,7 +149,7 @@ export function ParticipantOnboardingForm(){
     <div className={styles.checks}><label><input required type="checkbox" checked={data.privacyAcknowledged} onChange={e=>change("privacyAcknowledged",e.target.checked)}/>我已閱讀並理解資料收集、活動紀錄及公開使用授權安排。</label><label><input required type="checkbox" checked={data.accurateInfoDeclared} onChange={e=>change("accurateInfoDeclared",e.target.checked)}/>我確認填寫資料真確，並知道可向 H Infinity 查詢或修改。</label></div>
     <label className={styles.field}>電子簽署 Electronic Signature <b>*</b><input required maxLength={100} value={data.signatureName} onChange={e=>change("signatureName",e.target.value)} placeholder="填寫同上面一致嘅中文或英文姓名"/><small>提交時會記錄簽署姓名、簽署時間及同意條款版本。未成年參加者應另行取得監護人確認。</small></label>
     {error&&<p className={styles.error} role="alert">{error}</p>}
-    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>{setError("");setStep(1);}}>← 返回修改</button>{preview ? <button type="button" className={styles.primary} disabled title="預覽模式不接受提交">預覽模式｜不會正式提交</button> : <button type="submit" className={styles.primary} disabled={busy}>{busy?"提交中…":"簽署並提交 →"}</button>}</div>
+    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>{setError("");setStep(1);}}>← 返回修改</button><button type="submit" className={styles.primary} disabled={busy}>{busy?"提交中…":"簽署並提交 →"}</button></div>
    </form>}
   </div>
   <p className={styles.footer}>H Infinity Cohort 02 · Hong Kong Culture Limited · PARTICIPANT ONLY</p>
