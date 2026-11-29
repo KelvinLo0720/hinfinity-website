@@ -47,7 +47,7 @@ export function ParticipantOnboardingForm(){
    .then(v=>{
      if(!v.ok||!v.valid){setStatus("invalid");return;}
      if(v.submitted){setStatus("submitted");return;}
-     setData(prev=>({...prev,email:v.email||""}));
+     setData(prev=>({...prev,email:v.email||"",chineseName:v.chineseName||"",englishName:v.englishName||""}));
      setStatus("ready");
    })
    .catch(()=>setStatus("invalid"));
@@ -103,9 +103,10 @@ export function ParticipantOnboardingForm(){
   <div className={styles.panel}>
    {step===1?<form onSubmit={toStepTwo}>
     <div className={styles.heading}><span>01 / PARTICIPANT INFORMATION</span><h2>介紹一下自己。</h2><p>唔需要寫得太正式，我哋想了解你真實嘅興趣同想法。</p></div>
+    <div className={styles.privacy} role="status"><h3>呢份係你嘅專屬表格</h3><p><strong>{data.chineseName}（{data.englishName}）</strong></p><p>以下姓名及電郵已根據你嘅個人邀請連結確認。請核對是否本人；如果姓名有誤，請勿替其他人填寫，並聯絡 H Infinity 團隊。</p></div>
     <div className={styles.grid}>
-      <label className={styles.field}>中文姓名 <b>*</b><input required maxLength={100} value={data.chineseName} onChange={e=>change("chineseName",e.target.value)}/></label>
-      <label className={styles.field}>English Name <b>*</b><input required maxLength={100} value={data.englishName} onChange={e=>change("englishName",e.target.value)}/></label>
+      <label className={styles.field}>中文姓名 <b>*</b><input required maxLength={100} value={data.chineseName} readOnly aria-readonly="true" title="姓名已綁定個人邀請連結，如需更正請聯絡團隊。"/></label>
+      <label className={styles.field}>English Name <b>*</b><input required maxLength={100} value={data.englishName} readOnly aria-readonly="true" title="姓名已綁定個人邀請連結，如需更正請聯絡團隊。"/></label>
       <label className={styles.field}>聯絡電郵 <b>*</b><input required type="email" value={data.email} readOnly aria-readonly="true" title="電郵以邀請紀錄為準；需更改請聯絡團隊。"/></label>
       <label className={styles.field}>聯絡電話 <b>*</b><input required type="tel" minLength={8} maxLength={30} value={data.phone} onChange={e=>change("phone",e.target.value)}/></label>
       <label className={styles.field+" "+styles.full}>所屬團隊／項目名稱（如適用）<input maxLength={150} value={data.teamName} onChange={e=>change("teamName",e.target.value)}/></label>
