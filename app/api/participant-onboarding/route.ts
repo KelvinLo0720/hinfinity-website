@@ -31,7 +31,7 @@ const schema = z.object({
   signatureName: z.string().trim().min(1).max(100)
 });
 
-type SignedInvite = { pageId: string; memberId: string; email: string; exp: number };
+type SignedInvite = { pageId: string; memberId: string; email: string; chineseName: string; englishName: string; exp: number };
 
 function reject(error: string, status = 400) {
   return NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -52,10 +52,12 @@ function verifyInvite(raw: unknown): SignedInvite | null {
       !/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(x.pageId) ||
       typeof x.memberId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x.memberId) ||
       typeof x.email !== "string" || !z.email().safeParse(x.email).success ||
+      typeof x.chineseName !== "string" || !z.string().trim().min(1).max(100).safeParse(x.chineseName).success ||
+      typeof x.englishName !== "string" || !z.string().trim().min(1).max(100).safeParse(x.englishName).success ||
       typeof x.exp !== "number" || !Number.isSafeInteger(x.exp) ||
       x.exp * 1000 <= Date.now()
     ) return null;
-    return { pageId: x.pageId, memberId: x.memberId, email: x.email, exp: x.exp };
+    return { pageId: x.pageId, memberId: x.memberId, email: x.email, chineseName: x.chineseName.trim(), englishName: x.englishName.trim(), exp: x.exp };
   } catch { return null; }
 }
 function secureOrigin(request: Request) {
@@ -154,7 +156,7 @@ export async function POST(request: Request) {
     const teamSize = await ensureApplication(invite.pageId);
     const existing = await listMemberMarkers(invite.pageId);
     if (form.get("action") === "check") {
-      return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email }, {
+      return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email, chineseName: invite.chineseName, englishName: invite.englishName }, {
         headers: { "Cache-Control": "no-store" }
       });
     }
@@ -167,7 +169,7 @@ export async function POST(request: Request) {
     const parsed = schema.safeParse(obj);
     if (!parsed.success) return reject("請檢查必填資料、授權選擇及電子簽署。");
     const v = parsed.data;
-    if (v.email.toLowerCase() !== invite.email.toLowerCase()) return reject("請使用邀請所屬電郵地址。", 403);
+    if (v.email.toLowerCase() !== invite.email.toLowerCase() || v.chineseName !== invite.chineseName || v.englishName !== invite.englishName) return reject("參加者資料與專屬邀請連結不一致，請檢查連結。", 403);
     if (v.signatureName !== v.chineseName && v.signatureName !== v.englishName) return reject("簽署姓名須與填寫資料一致。");
     if (v.dietary.includes("none") && v.dietary.length > 1) return reject("飲食要求選項互相衝突。");
     const photo = form.get("photo");
