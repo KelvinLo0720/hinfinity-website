@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { Resend } from "resend";
+
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { notionJson, getNotionToken, paragraph, heading2, heading3 } from "@/lib/notion-applications";
@@ -144,6 +146,61 @@ async function uploadImage(file: File, bytes: Uint8Array) {
 }
 function line(label: string, value: string) { return paragraph(label + "：" + value); }
 
+async function sendOnboardingReceipt(invite: SignedInvite, v: z.infer<typeof schema>, signedAt: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.error("Onboarding receipt skipped: RESEND_API_KEY is not configured.");
+    return;
+  }
+  const notionUrl = "https://www.notion.so/" + invite.pageId.replaceAll("-", "");
+  const submittedAt = new Intl.DateTimeFormat("zh-HK", {
+    timeZone: "Asia/Hong_Kong", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false
+  }).format(new Date(signedAt));
+  const subject = "H Infinity Cohort 02｜Participant Onboarding 已成功提交｜" + v.chineseName;
+  const text = [
+    v.chineseName + " 您好：",
+    "",
+    "我們已收到您的 H Infinity Cohort 02 Participant Onboarding 表格、Consent 及電子簽署。",
+    "以下為您的提交確認副本；完整資料及照片已儲存於 H Infinity 的受權限控制系統。",
+    "",
+    "中文姓名：" + v.chineseName,
+    "English Name：" + v.englishName,
+    "聯絡電郵：" + v.email,
+    "所屬團隊／項目：" + (v.teamName || "未提供"),
+    "Biography：" + v.biography,
+    "",
+    "Media Consent：已同意",
+    "Biography／Profile Photo 公開使用：已同意",
+    "活動安全確認：已確認",
+    "私隱聲明及資料真確聲明：已確認",
+    "電子簽署姓名：" + v.signatureName,
+    "Consent 條款版本：" + CONSENT_VERSION,
+    "提交時間（香港時間）：" + submittedAt,
+    "",
+    "為保障個人私隱，食物敏感、聯絡電話、緊急聯絡人資料及個人照片不會在電郵中重複傳送。",
+    "如需更正資料，請聯絡 info@hinfinityhk.com。",
+    "",
+    "H Infinity 團隊",
+    "香港籽鷂文化 Hong Kong Culture Limited"
+  ].join("\n");
+  const sender = process.env.APPLICATION_CONFIRMATION_FROM || "H Infinity <info@hinfinityhk.com>";
+  const resend = new Resend(apiKey);
+  // The copy for the participant is CC'd to the same internal address as the original application flow.
+  // Do not attach signed invitation URLs, emergency contacts or uploaded profile photos.
+  const { error } = await resend.emails.send({
+    from: sender,
+    to: v.email,
+    cc: "info@hinfinityhk.com",
+    replyTo: "info@hinfinityhk.com",
+    subject,
+    text: text + "\n\n內部申請紀錄／Internal Notion record (staff access only)：\n" + notionUrl
+  }, {
+    idempotencyKey: "participant-onboarding-receipt/" + invite.pageId.replaceAll("-", "") + "/" + invite.memberId
+  });
+  if (error) throw new Error("Resend onboarding receipt error: " + error.message);
+}
+
 export async function POST(request: Request) {
   if (!secureOrigin(request)) return reject("Invalid origin", 403);
   if (!process.env.NOTION_API_KEY || !process.env.PARTICIPANT_ONBOARDING_SIGNING_SECRET) {
@@ -215,6 +272,9 @@ export async function POST(request: Request) {
     let progress = { completed: existing.size + 1, total: teamSize };
     try { progress = await syncTeamProgress(invite.pageId, teamSize); }
     catch (err) { console.error("Onboarding progress sync failed", err instanceof Error ? err.message : "unknown"); }
+    // Notion is authoritative: notification errors do not invalidate a saved submission.
+    try { await sendOnboardingReceipt(invite, v, signedAt); }
+    catch (err) { console.error("Onboarding receipt email failed", err instanceof Error ? err.message : "unknown"); }
     return NextResponse.json({ submitted: true, progress }, { headers: { "Cache-Control":"no-store" } });
   } catch (error) {
     console.error("Onboarding submission error", error instanceof Error ? error.message : "unknown");
