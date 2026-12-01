@@ -264,9 +264,27 @@ export async function POST(request: Request) {
       line("Consent 條款版本", CONSENT_VERSION),
       line("簽署及提交時間（UTC）", signedAt)
     ];
-    await notionJson("/blocks/" + invite.pageId + "/children", {
+    const savedBlocks = await notionJson<{ results: Array<{ id: string; type: string }> }>("/blocks/" + invite.pageId + "/children", {
       method: "PATCH", body: JSON.stringify({ children: blocks })
     });
+    // Point the existing Applications record directly to its saved Onboarding
+    // heading. This avoids scrolling past recruitment answers and properties.
+    // No duplicate profile data or secondary database is created.
+    const onboardingHeadingId = savedBlocks.results?.find(b => b.type === "heading_2")?.id;
+    if (onboardingHeadingId) {
+      try {
+        await notionJson("/pages/" + invite.pageId, {
+          method: "PATCH",
+          body: JSON.stringify({ properties: {
+            "Open Onboarding": {
+              url: "https://www.notion.so/" + invite.pageId.replaceAll("-", "") + "#" + onboardingHeadingId.replaceAll("-", "")
+            }
+          } })
+        });
+      } catch (err) {
+        console.error("Onboarding quick-link update failed", err instanceof Error ? err.message : "unknown");
+      }
+    }
     // Submission is saved before the derived progress is updated. A failed progress update
     // must not mislead the participant into submitting the same consent a second time.
     let progress = { completed: existing.size + 1, total: teamSize };
