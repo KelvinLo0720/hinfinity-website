@@ -276,7 +276,7 @@ export async function POST(request: Request) {
         await notionJson("/pages/" + invite.pageId, {
           method: "PATCH",
           body: JSON.stringify({ properties: {
-            "Open Onboarding": {
+            "Click here to redirect ": {
               url: "https://www.notion.so/" + invite.pageId.replaceAll("-", "") + "#" + onboardingHeadingId.replaceAll("-", "")
             }
           } })
