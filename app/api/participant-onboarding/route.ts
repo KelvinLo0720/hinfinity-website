@@ -35,6 +35,19 @@ const schema = z.object({
 
 type SignedInvite = { pageId: string; memberId: string; email: string; chineseName: string; englishName: string; exp: number };
 
+// Correct names for previously issued, still-valid invitations.
+// Match the authenticated application and recipient, never an unverified user input.
+function correctedInviteNames(invite: SignedInvite): Pick<SignedInvite, "chineseName" | "englishName"> {
+  const pageId = invite.pageId.replaceAll("-", "").toLowerCase();
+  const email = invite.email.trim().toLowerCase();
+  if (pageId === "4139c8b2debf812884c1fd29eb60e9c5") {
+    if (email === "chuiyingshum@gmail.com") return { chineseName: "岑翠莹", englishName: "CEN CUIYING" };
+    if (email === "cnc.eileen@gmail.com") return { chineseName: "陳寧靜", englishName: "CHAN NING CHING, EILEEN" };
+  }
+  return { chineseName: invite.chineseName, englishName: invite.englishName };
+}
+
+
 function reject(error: string, status = 400) {
   return NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -211,9 +224,10 @@ export async function POST(request: Request) {
     const invite = verifyInvite(form.get("token"));
     if (!invite) return reject("邀請連結無效或已過期。", 403);
     const teamSize = await ensureApplication(invite.pageId);
+    const correctedNames = correctedInviteNames(invite);
     const existing = await listMemberMarkers(invite.pageId);
     if (form.get("action") === "check") {
-      return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email, chineseName: invite.chineseName, englishName: invite.englishName }, {
+      return NextResponse.json({ valid: true, submitted: existing.has(invite.memberId), email: invite.email, chineseName: correctedNames.chineseName, englishName: correctedNames.englishName }, {
         headers: { "Cache-Control": "no-store" }
       });
     }
@@ -226,7 +240,7 @@ export async function POST(request: Request) {
     const parsed = schema.safeParse(obj);
     if (!parsed.success) return reject("請檢查必填資料、授權選擇及電子簽署。");
     const v = parsed.data;
-    if (v.email.toLowerCase() !== invite.email.toLowerCase() || v.chineseName !== invite.chineseName || v.englishName !== invite.englishName) return reject("參加者資料與專屬邀請連結不一致，請檢查連結。", 403);
+    if (v.email.toLowerCase() !== invite.email.toLowerCase() || v.chineseName !== correctedNames.chineseName || v.englishName !== correctedNames.englishName) return reject("參加者資料與專屬邀請連結不一致，請檢查連結。", 403);
     if (v.signatureName !== v.chineseName && v.signatureName !== v.englishName) return reject("簽署姓名須與填寫資料一致。");
     if (v.dietary.includes("none") && v.dietary.length > 1) return reject("飲食要求選項互相衝突。");
     const photo = form.get("photo");
