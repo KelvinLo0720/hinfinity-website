@@ -27,6 +27,7 @@ const dietOptions=[
 ];
 export function ParticipantOnboardingForm(){
  const [token,setToken]=useState("");
+ const [demo,setDemo]=useState(false);
  const [status,setStatus]=useState<"loading"|"invalid"|"ready"|"submitted">("loading");
  const [step,setStep]=useState<1|2>(1);
  const [data,setData]=useState<Values>(empty);
@@ -35,6 +36,13 @@ export function ParticipantOnboardingForm(){
  const [busy,setBusy]=useState(false);
  function change<K extends keyof Values>(key:K,value:Values[K]){setData(prev=>({...prev,[key]:value}));}
  useEffect(()=>{
+  // Browser-only demo. Never sends any data to the onboarding API.
+  if(new URLSearchParams(window.location.search).get("demo")==="1"){
+   setDemo(true);
+   setData({...empty,chineseName:"測試參加者",englishName:"Demo Participant",email:"demo@example.com"});
+   setStatus("ready");
+   return;
+  }
   const raw=window.location.hash.replace(/^#/,"");
   const supplied=new URLSearchParams(raw).get("token")||"";
   window.history.replaceState(null,"",window.location.pathname);
@@ -77,6 +85,10 @@ export function ParticipantOnboardingForm(){
    setError("請輸入同個人資料一致嘅中文或英文姓名作電子簽署。");return;
   }
   if(!photo){setError("請重新上載個人照片。");return;}
+  if(demo){
+   // Local success screen only; no network request, Notion write or email.
+   setStatus("submitted");window.scrollTo({top:0,behavior:"smooth"});return;
+  }
   setBusy(true);
   try{
     const payload=new FormData();
@@ -92,8 +104,10 @@ export function ParticipantOnboardingForm(){
  }
  if(status==="loading")return <section className={styles.center}><p>正在驗證邀請連結…</p></section>;
  if(status==="invalid")return <section className={styles.center}><h1>邀請連結無效或已過期。</h1><p>請聯絡 <a href="mailto:info@hinfinityhk.com">info@hinfinityhk.com</a> 取得最新參加者連結。</p></section>;
+ if(status==="submitted"&&demo)return <section className={styles.center}><span className={styles.kicker}>DEMO COMPLETED / NO DATA SAVED</span><h1>示範流程完成！</h1><p>呢個係測試畫面，所有填寫資料、相片及簽署都冇提交或儲存。</p><p><a href="/participant-onboarding?demo=1">重新體驗 Demo →</a></p></section>;
  if(status==="submitted")return <section className={styles.center}><span className={styles.kicker}>SUBMISSION RECEIVED</span><h1>收到。準備一齊開始。</h1><p>你嘅參加者資料、照片、同意選擇及電子簽署已成功提交。我哋期待同你一齊展開 H Infinity 嘅文化實踐旅程！</p><p>如需更正資料或更改公開使用授權，請聯絡 info@hinfinityhk.com。</p></section>;
  return <div className={styles.wrap}>
+  {demo&&<div className={styles.privacy} role="status"><strong>DEMO MODE｜示範表格</strong><p>只供體驗填寫流程，資料唔會送出、儲存或加入正式參加者紀錄。請勿輸入真實個人資料。</p></div>}
   <header className={styles.hero}>
    <span className={styles.kicker}>H INFINITY / COHORT 02 / PARTICIPANT ONLY</span>
    <h1>正式開始之前，<br/><strong>我哋想認識多你一點。</strong></h1>
@@ -103,7 +117,7 @@ export function ParticipantOnboardingForm(){
   <div className={styles.panel}>
    {step===1?<form onSubmit={toStepTwo}>
     <div className={styles.heading}><span>01 / PARTICIPANT INFORMATION</span><h2>介紹一下自己。</h2><p>唔需要寫得太正式，我哋想了解你真實嘅興趣同想法。</p></div>
-    <div className={styles.privacy} role="status"><h3>呢份係你嘅專屬表格</h3><p><strong>{data.chineseName}（{data.englishName}）</strong></p><p>以下姓名及電郵已根據你嘅個人邀請連結確認。請核對是否本人；如果姓名有誤，請勿替其他人填寫，並聯絡 H Infinity 團隊。</p></div>
+    <div className={styles.privacy} role="status"><h3>{demo?"示範參加者資料":"呢份係你嘅專屬表格"}</h3><p><strong>{data.chineseName}（{data.englishName}）</strong></p><p>{demo?"以下為虛構示範身份，讓你體驗正式表格流程。":"以下姓名及電郵已根據你嘅個人邀請連結確認。請核對是否本人；如果姓名有誤，請勿替其他人填寫，並聯絡 H Infinity 團隊。"}</p></div>
     <div className={styles.grid}>
       <label className={styles.field}>中文姓名 <b>*</b><input required maxLength={100} value={data.chineseName} readOnly aria-readonly="true" title="姓名已綁定個人邀請連結，如需更正請聯絡團隊。"/></label>
       <label className={styles.field}>English Name <b>*</b><input required maxLength={100} value={data.englishName} readOnly aria-readonly="true" title="姓名已綁定個人邀請連結，如需更正請聯絡團隊。"/></label>
@@ -150,7 +164,7 @@ export function ParticipantOnboardingForm(){
     <div className={styles.checks}><label><input required type="checkbox" checked={data.privacyAcknowledged} onChange={e=>change("privacyAcknowledged",e.target.checked)}/>我已閱讀並理解資料收集、活動紀錄及公開使用授權安排。</label><label><input required type="checkbox" checked={data.accurateInfoDeclared} onChange={e=>change("accurateInfoDeclared",e.target.checked)}/>我確認填寫資料真確，並知道可向 H Infinity 查詢或修改。</label></div>
     <label className={styles.field}>電子簽署 Electronic Signature <b>*</b><input required maxLength={100} value={data.signatureName} onChange={e=>change("signatureName",e.target.value)} placeholder="填寫同上面一致嘅中文或英文姓名"/><small>提交時會記錄簽署姓名、簽署時間及同意條款版本。未成年參加者應另行取得監護人確認。</small></label>
     {error&&<p className={styles.error} role="alert">{error}</p>}
-    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>{setError("");setStep(1);}}>← 返回修改</button><button type="submit" className={styles.primary} disabled={busy}>{busy?"提交中…":"簽署並提交 →"}</button></div>
+    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={()=>{setError("");setStep(1);}}>← 返回修改</button><button type="submit" className={styles.primary} disabled={busy}>{busy?"提交中…":demo?"完成示範（不會提交） →":"簽署並提交 →"}</button></div>
    </form>}
   </div>
   <p className={styles.footer}>H Infinity Cohort 02 · Hong Kong Culture Limited · PARTICIPANT ONLY</p>
